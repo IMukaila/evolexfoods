@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import {
@@ -56,7 +58,7 @@ const FALLBACK_FILTER_VALUES: Partial<Record<string, string[]>> = {
   templateUrl: './reports.component.html',
   styleUrl: './reports.component.scss'
 })
-export class ReportsComponent implements OnInit {
+export class ReportsComponent implements OnInit, OnDestroy {
   readonly groups = REPORT_GROUPS;
   readonly presets = TEMPLATE_PRESETS;
   readonly copiesOptions = [1, 2, 3, 5];
@@ -112,10 +114,13 @@ export class ReportsComponent implements OnInit {
   businessName = 'Evolex Food Hub';
 
   private allLocations: { id: number; name: string; code?: string }[] = [];
+  private querySub?: Subscription;
 
   constructor(
     private readonly api: ApiService,
-    public readonly auth: AuthService
+    public readonly auth: AuthService,
+    private readonly route: ActivatedRoute,
+    private readonly router: Router
   ) {}
 
   ngOnInit(): void {
@@ -123,22 +128,44 @@ export class ReportsComponent implements OnInit {
     this.savedTemplates = this.readJson('reportTemplates', {});
     this.loadLookups();
 
-    // Select first report permitted for the user
+    // Check query params for deep-linked report id
+    const initialQueryId = this.route.snapshot.queryParamMap.get('id');
     const firstPermitted = this.allPermittedReportIds[0] || 'livestock_summary';
-    this.selectedId = this.isReportPermitted(this.selectedId) ? this.selectedId : firstPermitted;
-    this.selectReport(this.selectedId);
+
+    let initialId = 'livestock_summary';
+    if (initialQueryId && REPORT_TEMPLATES[initialQueryId] && this.isReportPermitted(initialQueryId)) {
+      initialId = initialQueryId;
+    } else {
+      initialId = this.isReportPermitted(this.selectedId) ? this.selectedId : firstPermitted;
+    }
+
+    this.selectReport(initialId, false);
+
+    // Watch query parameter changes (back/forward or external nav)
+    this.querySub = this.route.queryParams.subscribe((params) => {
+      const qId = params['id'];
+      if (qId && REPORT_TEMPLATES[qId] && this.isReportPermitted(qId) && qId !== this.selectedId) {
+        this.selectReport(qId, false);
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.querySub?.unsubscribe();
   }
 
   /* ------------------------------------------------------------- permissions */
 
   isReportPermitted(id: string): boolean {
-    if (this.auth.user?.role === 'owner') return true;
+    const role = this.auth.user?.role?.toLowerCase();
+    if (role === 'owner' || role === 'admin') return true;
     if (this.auth.hasPermission('*') || this.auth.hasPermission('all')) return true;
     return this.auth.hasPermission('reports.' + id) || this.auth.hasPermission('reports.view');
   }
 
   get canExport(): boolean {
-    if (this.auth.user?.role === 'owner') return true;
+    const role = this.auth.user?.role?.toLowerCase();
+    if (role === 'owner' || role === 'admin') return true;
     if (this.auth.hasPermission('*') || this.auth.hasPermission('all')) return true;
     return this.auth.hasPermission('reports.export');
   }
@@ -156,9 +183,10 @@ export class ReportsComponent implements OnInit {
   /* ------------------------------------------------------------------ columns */
 
   get availableColumns(): ReportColumnDef[] {
+    const role = this.auth.user?.role?.toLowerCase();
     return this.template.columns.filter((col) => {
       if (!col.permission) return true;
-      if (this.auth.user?.role === 'owner') return true;
+      if (role === 'owner' || role === 'admin') return true;
       if (this.auth.hasPermission('*') || this.auth.hasPermission('all')) return true;
       return this.auth.hasPermission(col.permission);
     });
@@ -252,7 +280,7 @@ export class ReportsComponent implements OnInit {
     });
   }
 
-  selectReport(id: string): void {
+  selectReport(id: string, syncUrl = true): void {
     if (!REPORT_TEMPLATES[id]) {
       return;
     }
@@ -261,9 +289,19 @@ export class ReportsComponent implements OnInit {
       return;
     }
     this.selectedId = id;
+    this.error = '';
     this.search = '';
     this.locationPickerOpen = false;
     this.columnWarning = '';
+
+    if (syncUrl) {
+      this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { id },
+        queryParamsHandling: 'merge',
+        replaceUrl: true
+      });
+    }
 
     // Initialize default columns (up to 5)
     const avail = this.availableColumns;
@@ -274,12 +312,12 @@ export class ReportsComponent implements OnInit {
     this.loadRows();
   }
 
-  private loadRows(): void {
+  loadRows(): void {
     this.loading = true;
     this.error = '';
-    this.api.get<{ data: any[] }>(this.template.endpoint).subscribe({
+    this.api.get<any>(this.template.endpoint).subscribe({
       next: (response) => {
-        this.rows = response?.data ?? [];
+        this.rows = Array.isArray(response) ? response : (response?.data ?? []);
         this.loading = false;
         // If a dated report has 0 matches because dateFrom === dateTo (single day), widen to 30 days so records are visible
         if (this.template.dateField && this.rows.length > 0 && this.dateFrom === this.dateTo) {
@@ -290,10 +328,10 @@ export class ReportsComponent implements OnInit {
         }
         this.refreshPreview();
       },
-      error: () => {
+      error: (err) => {
         this.rows = [];
         this.loading = false;
-        this.error = 'Could not load data for this report. Please check your network and try again.';
+        this.error = err?.error?.message || 'Could not load data for this report. Please check your network and try again.';
         this.refreshPreview();
       }
     });
@@ -755,8 +793,19 @@ export class ReportsComponent implements OnInit {
 
   /* -------------------------------------------------------------- sidebar */
 
+  isSectionOpen(label: string): boolean {
+    if (this.sidebarQuery.trim()) {
+      return true; // Auto-expand all matching sections during search
+    }
+    if (this.expanded[label] !== undefined) {
+      return this.expanded[label];
+    }
+    return label === 'Recommended Reports' || label === 'Livestock Reports';
+  }
+
   toggleSection(label: string): void {
-    this.expanded = { ...this.expanded, [label]: !this.expanded[label] };
+    const nextState = !this.isSectionOpen(label);
+    this.expanded = { ...this.expanded, [label]: nextState };
   }
 
   trackByLabel(_index: number, section: SidebarSection): string {
@@ -768,14 +817,18 @@ export class ReportsComponent implements OnInit {
     const matchesQuery = (value: string) => !query || value.toLowerCase().includes(query);
 
     return this.groups
-      .map((group) => ({
-        label: group.label,
-        expanded: this.expanded[group.label] ?? (group.label === 'Recommended Reports' || group.label === 'Livestock Reports'),
-        items: group.reports
+      .map((group) => {
+        const matchingItems = group.reports
           .filter((id) => REPORT_TEMPLATES[id] && this.isReportPermitted(id))
           .map((id) => ({ id, title: REPORT_TEMPLATES[id].title, favorite: this.favorites.has(id) }))
-          .filter((item) => matchesQuery(item.title) || matchesQuery(group.label))
-      }))
+          .filter((item) => matchesQuery(item.title) || matchesQuery(group.label));
+
+        return {
+          label: group.label,
+          expanded: this.isSectionOpen(group.label),
+          items: matchingItems
+        };
+      })
       .filter((section) => section.items.length > 0);
   }
 

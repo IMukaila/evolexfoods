@@ -12,10 +12,15 @@ app.set('trust proxy', 1);
 
 // Security & HTTPS enforcement middleware
 app.use((req, res, next) => {
-  if (req.headers['x-forwarded-proto'] === 'http') {
-    return res.redirect(301, 'https://' + req.headers.host + req.url);
+  const host = req.headers.host || '';
+  const isLocalhost = host.includes('localhost') || host.includes('127.0.0.1');
+
+  if (!isLocalhost && req.headers['x-forwarded-proto'] === 'http') {
+    return res.redirect(301, 'https://' + host + req.url);
   }
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (!isLocalhost) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   next();

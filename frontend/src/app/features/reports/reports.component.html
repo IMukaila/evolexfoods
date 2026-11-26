@@ -40,9 +40,15 @@
           </button>
           <ul class="report-list" *ngIf="section.expanded">
             <li *ngFor="let item of section.items">
-              <button type="button" class="report-item" [class.is-active]="item.id === selectedId" (click)="selectReport(item.id)">
+              <button
+                type="button"
+                class="report-item"
+                [class.is-active]="item.id === selectedId"
+                [attr.aria-current]="item.id === selectedId ? 'true' : null"
+                (click)="selectReport(item.id)">
                 <span class="report-item-dash">—</span>
                 <span class="report-item-label">{{ item.title }}</span>
+                <span class="report-item-tag" *ngIf="item.id === selectedId">Active</span>
                 <span
                   class="report-item-star"
                   role="button"
@@ -68,7 +74,16 @@
       <!-- Report active tab -->
       <div class="report-tab-bar">
         <div class="report-tab-item active">
+          <span class="report-tab-dot"></span>
           {{ template.title }}
+        </div>
+        <div class="report-tab-actions">
+          <button type="button" class="btn-tab-run" [disabled]="generating || loading" (click)="runReport()" title="Open printable report in new tab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+            </svg>
+            <span>{{ generating ? 'Generating...' : 'Open Printable Report' }}</span>
+          </button>
         </div>
       </div>
 
@@ -85,7 +100,10 @@
           </span>
         </div>
 
-        <p class="report-error" *ngIf="error" role="alert">{{ error }}</p>
+        <div class="report-error" *ngIf="error" role="alert">
+          <span class="report-error-msg">{{ error }}</span>
+          <button type="button" class="btn-error-retry" (click)="loadRows()">Retry</button>
+        </div>
         <p class="report-loading" *ngIf="loading">Loading live operational records…</p>
 
         <!-- Two Column Filters Grid -->
