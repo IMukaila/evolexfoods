@@ -39,7 +39,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
           </button>
           <ul class="report-list" *ngIf="section.expanded">
-            <li *ngFor="let item of section.items">
+            <li *ngFor="let item of section.items" class="report-list-row">
               <button
                 type="button"
                 class="report-item"
@@ -49,18 +49,16 @@
                 <span class="report-item-dash">—</span>
                 <span class="report-item-label">{{ item.title }}</span>
                 <span class="report-item-tag" *ngIf="item.id === selectedId">Active</span>
-                <span
-                  class="report-item-star"
-                  role="button"
-                  tabindex="0"
-                  [class.is-on]="item.favorite"
-                  title="Toggle favourite"
-                  (click)="toggleFavorite(item.id); $event.stopPropagation()"
-                  (keydown.enter)="toggleFavorite(item.id); $event.stopPropagation()">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="m12 3 2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8L12 3z" />
-                  </svg>
-                </span>
+              </button>
+              <button
+                type="button"
+                class="report-item-star"
+                [class.is-on]="item.favorite"
+                title="Toggle favourite"
+                (click)="toggleFavorite(item.id)">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m12 3 2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8L12 3z" />
+                </svg>
               </button>
             </li>
           </ul>
