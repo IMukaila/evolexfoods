@@ -37,6 +37,38 @@ export class UserManagementComponent implements OnInit {
   users: ManagedUser[] = [];
   roles: Role[] = [];
 
+  readonly departments: string[] = [
+    'Administration',
+    'Animal Health',
+    'Business Operations',
+    'Executive',
+    'Farm',
+    'Feed & Rations',
+    'Finance',
+    'Finance & Procurement',
+    'Livestock & Animal Health',
+    'Marketing',
+    'Operations & Maintenance',
+    'Ownership',
+    'Procurement',
+    'Sales',
+    'Security & Field',
+    'Stores'
+  ];
+
+  get departmentOptions(): string[] {
+    const set = new Set<string>(this.departments);
+    for (const u of this.users) {
+      if (u.department && u.department.trim()) {
+        set.add(u.department.trim());
+      }
+    }
+    if (this.form.department && this.form.department.trim()) {
+      set.add(this.form.department.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }
+
   // pagination / search
   search = '';
   statusFilter = '';
