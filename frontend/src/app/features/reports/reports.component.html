@@ -17,7 +17,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
           </svg>
-          <input type="search" placeholder="Search reports..." [(ngModel)]="sidebarQuery" aria-label="Search reports" />
+          <input type="search" placeholder="Search reports..." [(ngModel)]="sidebarQuery" (ngModelChange)="onSidebarQueryChange()" aria-label="Search reports" />
         </div>
         <button
           type="button"
@@ -39,17 +39,24 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
           </button>
           <ul class="report-list" *ngIf="section.expanded">
-            <li *ngFor="let item of section.items" class="report-list-row">
-              <button
-                type="button"
+            <li *ngFor="let item of section.items; trackBy: trackByItemId" class="report-list-row">
+              <a
                 class="report-item"
                 [class.is-active]="item.id === selectedId"
                 [attr.aria-current]="item.id === selectedId ? 'true' : null"
-                (click)="selectReport(item.id)">
+                [href]="'/reports?id=' + item.id"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open {{ item.title }} in new tab">
                 <span class="report-item-dash">—</span>
                 <span class="report-item-label">{{ item.title }}</span>
                 <span class="report-item-tag" *ngIf="item.id === selectedId">Active</span>
-              </button>
+                <svg class="report-item-newtab" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                  <polyline points="15 3 21 3 21 9"/>
+                  <line x1="10" y1="14" x2="21" y2="3"/>
+                </svg>
+              </a>
               <button
                 type="button"
                 class="report-item-star"

@@ -115,6 +115,9 @@ export class ReportsComponent implements OnInit, OnDestroy {
 
   private allLocations: { id: number; name: string; code?: string }[] = [];
   private querySub?: Subscription;
+  private userSub?: Subscription;
+
+  sidebarSections: SidebarSection[] = [];
 
   constructor(
     private readonly api: ApiService,
@@ -139,19 +142,28 @@ export class ReportsComponent implements OnInit, OnDestroy {
       initialId = this.isReportPermitted(this.selectedId) ? this.selectedId : firstPermitted;
     }
 
+    this.expandGroupContaining(initialId);
     this.selectReport(initialId, false);
+    this.updateSidebarSections();
+
+    this.userSub = this.auth.user$.subscribe(() => {
+      this.updateSidebarSections();
+    });
 
     // Watch query parameter changes (back/forward or external nav)
     this.querySub = this.route.queryParams.subscribe((params) => {
       const qId = params['id'];
       if (qId && REPORT_TEMPLATES[qId] && this.isReportPermitted(qId) && qId !== this.selectedId) {
+        this.expandGroupContaining(qId);
         this.selectReport(qId, false);
+        this.updateSidebarSections();
       }
     });
   }
 
   ngOnDestroy(): void {
     this.querySub?.unsubscribe();
+    this.userSub?.unsubscribe();
   }
 
   /* ------------------------------------------------------------- permissions */
@@ -785,6 +797,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
       this.favorites.add(id);
     }
     localStorage.setItem('reportFavorites', JSON.stringify([...this.favorites]));
+    this.updateSidebarSections();
   }
 
   isFavorite(id: string): boolean {
@@ -792,6 +805,18 @@ export class ReportsComponent implements OnInit, OnDestroy {
   }
 
   /* -------------------------------------------------------------- sidebar */
+
+  onSidebarQueryChange(): void {
+    this.updateSidebarSections();
+  }
+
+  private expandGroupContaining(id: string): void {
+    for (const group of this.groups) {
+      if (group.reports.includes(id)) {
+        this.expanded = { ...this.expanded, [group.label]: true };
+      }
+    }
+  }
 
   isSectionOpen(label: string): boolean {
     if (this.sidebarQuery.trim()) {
@@ -806,17 +831,22 @@ export class ReportsComponent implements OnInit, OnDestroy {
   toggleSection(label: string): void {
     const nextState = !this.isSectionOpen(label);
     this.expanded = { ...this.expanded, [label]: nextState };
+    this.updateSidebarSections();
   }
 
   trackByLabel(_index: number, section: SidebarSection): string {
     return section.label;
   }
 
-  get sidebarSections(): SidebarSection[] {
+  trackByItemId(_index: number, item: SidebarItem): string {
+    return item.id;
+  }
+
+  private updateSidebarSections(): void {
     const query = this.sidebarQuery.trim().toLowerCase();
     const matchesQuery = (value: string) => !query || value.toLowerCase().includes(query);
 
-    return this.groups
+    this.sidebarSections = this.groups
       .map((group) => {
         const matchingItems = group.reports
           .filter((id) => REPORT_TEMPLATES[id] && this.isReportPermitted(id))

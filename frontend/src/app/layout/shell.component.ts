@@ -1,16 +1,31 @@
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { CommonModule, NgClass, NgFor, NgIf, NgSwitch, NgSwitchCase } from '@angular/common';
+import { CommonModule, NgClass, NgFor, NgIf, NgSwitch, NgSwitchCase, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService, TwoFactorSetupResponse, TwoFaMethod } from '../core/services/auth.service';
 import { NotificationService } from '../core/services/notification.service';
 import { SettingsService } from '../core/services/settings.service';
 import { AppNotification } from '../core/models/notification.model';
 
+interface NavItem {
+  path: string;
+  label: string;
+  icon: string;
+  permission?: string;
+  newTab?: boolean;
+}
+
+interface NavGroup {
+  label: string;
+  icon: string;
+  expanded: boolean;
+  items: NavItem[];
+}
+
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgFor, NgIf, NgSwitch, NgSwitchCase, NgClass, FormsModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgFor, NgIf, NgSwitch, NgSwitchCase, NgClass, NgTemplateOutlet, FormsModule],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss'
 })
@@ -48,7 +63,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   shellOtpSending = false;
   shellOtpSendHint = '';
 
-  navGroups = [
+  navGroups: NavGroup[] = [
     {
       label: 'Dashboard',
       icon: 'hub',
@@ -57,7 +72,7 @@ export class ShellComponent implements OnInit, OnDestroy {
         { path: '/hub', label: 'Hub', icon: 'hub', permission: 'dashboard.view' },
         { path: '/notifications', label: 'Notifications', icon: 'notifications', permission: 'notifications.view' },
         { path: '/ceo', label: 'CEO Command', icon: 'ceo', permission: 'ceo.view' },
-        { path: '/reports', label: 'Reports', icon: 'report', permission: 'reports.view' }
+        { path: '/reports', label: 'Reports', icon: 'report', permission: 'reports.view', newTab: true }
       ]
     },
     {
@@ -137,17 +152,25 @@ export class ShellComponent implements OnInit, OnDestroy {
     }
   ];
 
-  isItemPermitted(item: { path: string; label: string; icon: string; permission?: string }): boolean {
+  isItemPermitted(item: NavItem): boolean {
     if (!item.permission) return true;
     return this.auth.hasPermission(item.permission);
   }
 
-  isGroupVisible(group: { label: string; icon: string; expanded: boolean; items: any[] }): boolean {
+  isGroupVisible(group: NavGroup): boolean {
     return group.items.some(item => this.isItemPermitted(item));
   }
 
-  getPermittedItems(group: { items: any[] }): any[] {
+  getPermittedItems(group: NavGroup): NavItem[] {
     return group.items.filter(item => this.isItemPermitted(item));
+  }
+
+  isLinkActive(path: string): boolean {
+    return this.router.url.split('?')[0] === path;
+  }
+
+  trackByNavPath(_index: number, item: NavItem): string {
+    return item.path;
   }
 
   constructor(

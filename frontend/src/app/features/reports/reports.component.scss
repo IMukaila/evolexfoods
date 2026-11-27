@@ -227,10 +227,24 @@
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
+  text-decoration: none; /* anchor reset */
+
+  .report-item-newtab {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+    margin-left: auto;
+  }
 
   &:hover {
     background: var(--row-hover);
     color: var(--ink);
+
+    .report-item-newtab {
+      opacity: 1;
+    }
   }
 
   &.is-active {

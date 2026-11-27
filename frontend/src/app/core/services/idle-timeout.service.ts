@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Inject, Injectable, OnDestroy } from '@angular/core';
+import { Inject, Injectable, NgZone, OnDestroy, Optional } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { AuthService } from './auth.service';
 
@@ -42,7 +42,7 @@ export class IdleTimeoutService implements OnDestroy {
   private readonly onStorageChange = (event: StorageEvent): void => {
     if (event.key === AUTH_TOKEN_STORAGE_KEY && !event.newValue) {
       // A logout in another tab should log this tab out as well.
-      this.auth.logout();
+      this.runInAngular(() => this.auth.logout());
       return;
     }
 
@@ -61,7 +61,8 @@ export class IdleTimeoutService implements OnDestroy {
 
   constructor(
     @Inject(DOCUMENT) private readonly document: Document,
-    private readonly auth: AuthService
+    private readonly auth: AuthService,
+    @Optional() private readonly ngZone?: NgZone
   ) {
     this.authSubscription = this.auth.user$.subscribe(() => {
       if (this.auth.isLoggedIn()) {
@@ -152,16 +153,20 @@ export class IdleTimeoutService implements OnDestroy {
       return;
     }
 
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      const idleFor = Date.now() - this.lastActivityAt;
-      if (idleFor >= IDLE_TIMEOUT_MS) {
-        this.expireSession();
-      } else {
-        // Timers can fire early on some browsers; schedule the small remainder.
-        this.scheduleLogout();
-      }
-    }, remaining);
+    const schedule = (): void => {
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        const idleFor = Date.now() - this.lastActivityAt;
+        if (idleFor >= IDLE_TIMEOUT_MS) {
+          this.expireSession();
+        } else {
+          // Timers can fire early on some browsers; schedule the small remainder.
+          this.scheduleLogout();
+        }
+      }, remaining);
+    };
+
+    this.runOutsideAngular(schedule);
   }
 
   private expireSession(): void {
@@ -169,18 +174,23 @@ export class IdleTimeoutService implements OnDestroy {
       return;
     }
 
-    this.stop();
-    this.auth.logout();
+    this.runInAngular(() => {
+      this.stop();
+      this.auth.logout();
+    });
   }
 
   private addEventListeners(): void {
-    this.activityEvents.forEach((eventName) => {
-      // Capture scroll/focus-like activity anywhere in the document.
-      this.document.addEventListener(eventName, this.onActivity, true);
+    this.runOutsideAngular(() => {
+      this.activityEvents.forEach((eventName) => {
+        // Capture scroll/focus-like activity anywhere in the document outside NgZone
+        // so mousemove/mousedown do not trigger unnecessary change detection sweeps.
+        this.document.addEventListener(eventName, this.onActivity, true);
+      });
+      this.document.addEventListener('visibilitychange', this.onVisibilityChange);
+      this.document.defaultView?.addEventListener('focus', this.onActivity);
+      this.document.defaultView?.addEventListener('storage', this.onStorageChange);
     });
-    this.document.addEventListener('visibilitychange', this.onVisibilityChange);
-    this.document.defaultView?.addEventListener('focus', this.onActivity);
-    this.document.defaultView?.addEventListener('storage', this.onStorageChange);
   }
 
   private removeEventListeners(): void {
@@ -190,6 +200,22 @@ export class IdleTimeoutService implements OnDestroy {
     this.document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.document.defaultView?.removeEventListener('focus', this.onActivity);
     this.document.defaultView?.removeEventListener('storage', this.onStorageChange);
+  }
+
+  private runOutsideAngular(fn: () => void): void {
+    if (this.ngZone) {
+      this.ngZone.runOutsideAngular(fn);
+    } else {
+      fn();
+    }
+  }
+
+  private runInAngular(fn: () => void): void {
+    if (this.ngZone && !NgZone.isInAngularZone()) {
+      this.ngZone.run(fn);
+    } else {
+      fn();
+    }
   }
 
   private readStoredActivity(): number | null {
