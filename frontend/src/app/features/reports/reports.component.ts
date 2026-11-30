@@ -292,6 +292,14 @@ export class ReportsComponent implements OnInit, OnDestroy {
     });
   }
 
+  onReportClick(event: MouseEvent, id: string): void {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    this.selectReport(id, true);
+  }
+
   selectReport(id: string, syncUrl = true): void {
     if (!REPORT_TEMPLATES[id]) {
       return;
